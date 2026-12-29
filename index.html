@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Секретный гость</title>
+  <style>
+    body {
+      margin: 0; overflow: hidden; color: #ecf6ff;
+      background: #080d18; font: 16px system-ui;
+    }
+    canvas { display: block; }
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      max-width: 340px; padding: 12px 16px;
+      background: #081323e8; border: 1px solid #527bad; border-radius: 10px;
+    }
+    #status { margin-top: 5px; color: #a9cfff; }
+    #message { margin-top: 6px; color: #79d6ff; }
+    #controls {
+      position: fixed; bottom: 16px; left: 16px;
+      display: grid; grid-template-columns: repeat(3, 54px);
+      gap: 5px; touch-action: none; user-select: none;
+    }
+    button {
+      height: 54px; color: white; background: #152e50;
+      border: 1px solid #527bad; border-radius: 8px; font-size: 24px;
+      touch-action: none;
+    }
+    button:active { background: #315d8c; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <b>Секретный гость</b>
+    <div id="status">Подключение…</div>
+    <div id="message"></div>
+  </div>
+  <div id="controls">
+    <span></span><button data-key="arrowup" aria-label="Вперёд">↑</button><span></span>
+    <button data-key="arrowleft" aria-label="Влево">←</button>
+    <button data-key="arrowdown" aria-label="Назад">↓</button>
+    <button data-key="arrowright" aria-label="Вправо">→</button>
+  </div>
+
+  <script type="module">
+    import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+    const status = document.querySelector('#status');
+    const message = document.querySelector('#message');
+    const scene = new T.Scene();
+    scene.background = new T.Color(0x101b32);
+    scene.fog = new T.Fog(0x101b32, 55, 110);
+
+    const renderer = new T.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    document.body.prepend(renderer.domElement);
+
+    const camera = new T.PerspectiveCamera(55, 1, 0.1, 150);
+    const focus = new T.Vector3(0, 0, 2);
+
+    function resize() {
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    }
+    addEventListener('resize', resize);
+    resize();
+
+    scene.add(new T.HemisphereLight(0xc4dcff, 0x353b50, 2.4));
+
+    function box(w, h, d, color, x, y, z) {
+      const mesh = new T.Mesh(
+        new T.BoxGeometry(w, h, d),
+        new T.MeshStandardMaterial({ color })
+      );
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      return mesh;
+    }
+
+    box(60, 0.4, 60, 0x303e55, 0, -0.2, 0);
+    const grid = new T.GridHelper(40, 20, 0x6682a5, 0x465874);
+    grid.position.y = 0.02;
+    scene.add(grid);
+
+    for (let i = 0; i < 7; i++) {
+      const h = 4 + (i % 3) * 3;
+      for (const x of [-24, 24]) {
+        box(6, h, 4, 0x526583, x, h / 2, -18 + i * 6);
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+
+    const screen = new T.Mesh(
+      new T.PlaneGeometry(14, 7),
+      new T.MeshBasicMaterial({ map: texture })
+    );
+    screen.position.set(0, 5, -19);
+    scene.add(screen);
+    box(0.6, 5, 0.6, 0x46536a, -5, 2.5, -19.5);
+    box(0.6, 5, 0.6, 0x46536a, 5, 2.5, -19.5);
+
+    function drawScreen(on) {
+      ctx.fillStyle = '#0b1321';
+      ctx.fillRect(0, 0, 1024, 512);
+      ctx.textAlign = 'center';
+      if (on) {
+        ctx.fillStyle = '#26354d';
+        ctx.beginPath();
+        ctx.moveTo(360, 320);
+        ctx.quadraticCurveTo(400, 65, 512, 55);
+        ctx.quadraticCurveTo(624, 65, 664, 320);
+        ctx.fill();
+
+        ctx.fillStyle = '#03050a';
+        ctx.beginPath();
+        ctx.ellipse(512, 211, 99, 106, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#38aaff';
+        ctx.fillRect(466, 205, 25, 8);
+        ctx.fillRect(533, 205, 25, 8);
+      }
+      const line = on
+        ? 'Теперь вы все пешки в моей игре.'
+        : 'Городской канал • ожидание эфира';
+      ctx.fillStyle = '#edf6ff';
+      ctx.font = '42px sans-serif';
+      ctx.fillText(line, 512, 426);
+      texture.needsUpdate = true;
+      message.textContent = on ? line : '';
+    }
+    drawScreen(false);
+
+    const keys = new Set();
+    addEventListener('keydown', e => {
+      if (e.key.startsWith('Arrow')) e.preventDefault();
+      keys.add(e.key.toLowerCase());
+    });
+    addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => keys.clear());
+
+    document.querySelectorAll('[data-key]').forEach(button => {
+      const key = button.dataset.key;
+      button.onpointerdown = e => {
+        button.setPointerCapture(e.pointerId);
+        keys.add(key);
+      };
+      button.onpointerup = button.onpointercancel =
+        button.onlostpointercapture = () => keys.delete(key);
+    });
+
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(protocol + '//' + location.host + '/');
+    const avatars = new Map();
+    let ownId, lastBroadcast;
+
+    socket.onmessage = ({ data }) => {
+      const msg = JSON.parse(data);
+      if (msg.type === 'welcome') {
+        ownId = msg.id;
+        return;
+      }
+      if (msg.type !== 'state') return;
+
+      status.textContent =
+        `День ${msg.day} · Игроков в городе: ${msg.players.length}`;
+
+      if (lastBroadcast !== msg.broadcast) {
+        drawScreen(msg.broadcast);
+        lastBroadcast = msg.broadcast;
+      }
+
+      const active = new Set();
+      for (const p of msg.players) {
+        active.add(p.id);
+        let mesh = avatars.get(p.id);
+        if (!mesh) {
+          mesh = box(0.85, 1.75, 0.85,
+            p.id === ownId ? 0x44e4ff : 0xffb354, p.x, 0.9, p.z);
+          mesh.userData.target = new T.Vector3();
+          avatars.set(p.id, mesh);
+        }
+        mesh.userData.target.set(p.x, 0.9, p.z);
+      }
+
+      for (const [id, mesh] of avatars) {
+        if (active.has(id)) continue;
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        avatars.delete(id);
+      }
+    };
+
+    socket.onclose = e => {
+      status.textContent = e.code === 1013
+        ? 'Город заполнен.'
+        : 'Связь потеряна. Обнови страницу.';
+      drawScreen(false);
+    };
+
+    const held = (a, b) => Number(keys.has(a) || keys.has(b));
+    setInterval(() => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      socket.send(JSON.stringify({
+        dx: held('d', 'arrowright') - held('a', 'arrowleft'),
+        dz: held('s', 'arrowdown') - held('w', 'arrowup')
+      }));
+    }, 50);
+
+    renderer.setAnimationLoop(() => {
+      for (const mesh of avatars.values()) {
+        mesh.position.lerp(mesh.userData.target, 0.24);
+      }
+      const me = avatars.get(ownId);
+      if (me) {
+        focus.x += (me.position.x - focus.x) * 0.08;
+        focus.z += (me.position.z - focus.z) * 0.08;
+      }
+      camera.position.set(focus.x, 21, focus.z + 22);
+      camera.lookAt(focus.x, 0, focus.z - 5);
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
